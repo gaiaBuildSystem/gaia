@@ -7,8 +7,8 @@
         "linux/arm64"
     ],
     "checksum": {
-        "linux/amd64": "bdfaf17803b5c8007fc79111026bfe29c2e121ad22575c5a555fa8f8bb9c8802",
-        "linux/arm64": "3b57d7f5fe4ff1b754c8f982c7f0912353c8346b296eb6c1c8bc2220f72c4764"
+        "linux/amd64": "5a15f16af1babd8b4c82faf7e37f35e2f97c35b34541a13a1fdbd23889a53e1f",
+        "linux/arm64": "140843933d375caad275d77475d2ee7b71e6856298bcaaee9f204b9242bfa7f8"
     },
     "env": {
         "BOOT_LABEL": "BOOT",
