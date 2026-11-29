@@ -306,7 +306,7 @@ async function runCommand (command: string): Promise<void> {
                 pendingKernelBuildAnalysis = true
             }
 
-            await loop(_nextQuestion)
+            await loop(_nextQuestion, true)
         } else {
             // clean to be able to iterate under errors again
             GlobalErrorCount = 0
@@ -316,7 +316,7 @@ async function runCommand (command: string): Promise<void> {
     }
 }
 
-async function loop (question: string): Promise<void> {
+async function loop (question: string, failureAnalysis: boolean = false): Promise<void> {
     // the /ask response for the previous turn flagged this as a kernel
     // build error (errorKind === "kernel"): this turn goes to the
     // specialized /analyze/kernel/build/logs endpoint instead of /ask, and
@@ -335,7 +335,7 @@ async function loop (question: string): Promise<void> {
 
         const resp = await mimir.ask(question, (text) => {
             animation.setStatus(text)
-        }, currentAbort.signal, isKernelAnalysis ? "/analyze/kernel/build/logs" : "/ask")
+        }, currentAbort.signal, isKernelAnalysis ? "/analyze/kernel/build/logs" : "/ask", failureAnalysis)
 
         lastResponseErrorKind = resp.errorKind
 

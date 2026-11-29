@@ -198,6 +198,9 @@ export class ClaudeAPIClient {
         onProgress?: (text: string) => void,
         signal?: AbortSignal,
         endpoint: string = "/ask",
+        // the question feeds back a failed command: the server then returns
+        // the full analysis instead of a 1-2 sentence summary
+        failureAnalysis: boolean = false,
     ): Promise<AskResponse> {
         const _question = this._buildQuestionWithContext(question)
         const response = await fetch(`${this.baseUrl}${endpoint}`, {
@@ -213,7 +216,8 @@ export class ClaudeAPIClient {
                         description,
                         input_schema
                     }))
-                    : undefined
+                    : undefined,
+                failureAnalysis: failureAnalysis || undefined
             }),
             signal
         })

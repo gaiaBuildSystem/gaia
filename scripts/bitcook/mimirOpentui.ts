@@ -1501,7 +1501,9 @@ const runCommand = async (command: string): Promise<void> => {
             }
 
             await loop(
-                _nextQuestion
+                _nextQuestion,
+                true,
+                true
             )
         } else {
             // clean to we be able to iterate under errors again
@@ -1516,7 +1518,7 @@ const runCommand = async (command: string): Promise<void> => {
 // main ask/answer loop
 // ---------------------------------------------------------------------------
 
-const loop = async (question: string, echoUser: boolean = true) => {
+const loop = async (question: string, echoUser: boolean = true, failureAnalysis: boolean = false) => {
     // the /ask response for the previous turn flagged this as a kernel
     // build error (errorKind === "kernel"): this turn goes to the
     // specialized /analyze/kernel/build/logs endpoint instead of /ask, and
@@ -1546,7 +1548,7 @@ const loop = async (question: string, echoUser: boolean = true) => {
             // arrives; the spinner keeps animating on the header line for
             // the whole thinking phase, not just until the first chunk
             loadingMessage.setBody(text)
-        }, currentAbort.signal, isKernelAnalysis ? "/analyze/kernel/build/logs" : "/ask")
+        }, currentAbort.signal, isKernelAnalysis ? "/analyze/kernel/build/logs" : "/ask", failureAnalysis)
 
         stopSpinner()
         loadingMessage.remove()
