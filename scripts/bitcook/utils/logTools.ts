@@ -5,6 +5,15 @@ import type { ClaudeAPIClient } from "./claudeAPI.ts"
 // id the output of the last failed command is published under
 export const LAST_OUTPUT_LOG_ID = "last_command_output"
 
+// alias for the newest bitcook build log in the .logs folder
+export const LATEST_BUILD_LOG_ID = "latest_build"
+
+// the bitcook wrapper tees every run to ./.logs/bitcook_<timestamp>.log,
+// relative to the directory it was started from (the workdir)
+const BUILD_LOGS_DIR = ".logs"
+const BUILD_LOG_NAME = /^[\w.-]+\.log$/
+const MAX_LISTED_BUILD_LOGS = 50
+
 // how many lines from the end of a failed command's output are sent inline
 // with the question; anything above that is reached through the tools
 const INLINE_TAIL_LINES = 60
@@ -21,14 +30,40 @@ const MAX_RESULT_CHARS = 20000
 const ANSI_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]/g
 
 // Exposes local log files to the mimir model as tools, so it can search and
-// page through the full output of a failed command instead of only seeing
-// whatever tail fit in the question. Only files published with setLog() are
-// reachable — the model never gets a path, just the ids handed out here.
+// page through the full output of a failed command, or of a build the user
+// ran themselves, instead of only seeing whatever tail fit in the question.
+// Only files published with setLog() and the *.log files directly inside
+// the .logs folder are reachable — the model never gets a path, just ids.
 export class LogToolbox {
     private _logs = new Map<string, string>()
-    private _lines = new Map<string, string[]>()
+    // parsed lines per file path, re-read when the file changes (a build
+    // log can still be growing while it's being analyzed)
+    private _lines = new Map<string, { mtimeMs: number, size: number, lines: string[] }>()
+    private _buildLogsDir: string
 
-    constructor (client: ClaudeAPIClient) {
+    constructor (client: ClaudeAPIClient, buildLogsDir: string = `${Deno.cwd()}/${BUILD_LOGS_DIR}`) {
+        this._buildLogsDir = buildLogsDir
+
+        const logIdDescription =
+            `Id of the log: an id given in the question (eg. "${LAST_OUTPUT_LOG_ID}"), ` +
+            `a file name returned by build_logs_list, or "${LATEST_BUILD_LOG_ID}" for the newest build log`
+
+        client.registerTool({
+            name: "build_logs_list",
+            description:
+                "List the bitcook build logs on the user's machine, newest first. Every build the user " +
+                "runs through bitcook is logged to the .logs folder of the workdir, one file per run. " +
+                "Use it when the user asks about a build or a build failure without giving a log_id, " +
+                "then pass the file name (or \"latest_build\") as log_id to log_search and log_read.",
+            input_schema: {
+                type: "object",
+                properties: {
+                    limit: { type: "integer", description: `How many logs to list (default 10, max ${MAX_LISTED_BUILD_LOGS})` }
+                }
+            },
+            handler: (input) => this._listBuildLogs(input)
+        })
+
         client.registerTool({
             name: "log_search",
             description:
@@ -39,7 +74,7 @@ export class LogToolbox {
             input_schema: {
                 type: "object",
                 properties: {
-                    log_id: { type: "string", description: "Id of the log, as given in the question" },
+                    log_id: { type: "string", description: logIdDescription },
                     pattern: { type: "string", description: "JavaScript regular expression, matched case-insensitively per line" },
                     context_lines: { type: "integer", description: `Lines of context before and after each match (default 2, max ${MAX_CONTEXT_LINES})` },
                     max_matches: { type: "integer", description: `Maximum matches to return (default 20, max ${MAX_MATCHES})` },
@@ -58,7 +93,7 @@ export class LogToolbox {
             input_schema: {
                 type: "object",
                 properties: {
-                    log_id: { type: "string", description: "Id of the log, as given in the question" },
+                    log_id: { type: "string", description: logIdDescription },
                     start_line: { type: "integer", description: "First line to read, 1-based; negative values count from the end (-100 = 100th line from the end)" },
                     line_count: { type: "integer", description: `How many lines to read (default 100, max ${MAX_READ_LINES})` }
                 },
@@ -70,7 +105,6 @@ export class LogToolbox {
 
     public setLog (id: string, path: string): void {
         this._logs.set(id, path)
-        this._lines.delete(id)
     }
 
     // the question sent to mimir when a command fails: a short tail inline
@@ -98,16 +132,75 @@ export class LogToolbox {
             this._format(tail, firstTailLine) + "\n"
     }
 
-    private _getLines (id: string): string[] {
-        const cached = this._lines.get(id)
-        if (cached) {
-            return cached
+    // *.log files directly inside .logs, newest first
+    private _buildLogs (): Array<{ name: string, mtime: Date, size: number }> {
+        let entries: Deno.DirEntry[]
+        try {
+            entries = [...Deno.readDirSync(this._buildLogsDir)]
+        } catch {
+            return []
         }
 
-        const path = this._logs.get(id)
-        if (!path) {
-            const known = [...this._logs.keys()].join(", ") || "none"
-            throw new Error(`Unknown log_id "${id}", available: ${known}`)
+        return entries
+            .filter((entry) => entry.isFile && BUILD_LOG_NAME.test(entry.name))
+            .map((entry) => {
+                const stat = Deno.statSync(`${this._buildLogsDir}/${entry.name}`)
+                return { name: entry.name, mtime: stat.mtime ?? new Date(0), size: stat.size }
+            })
+            .sort((a, b) => b.mtime.getTime() - a.mtime.getTime())
+    }
+
+    private _resolvePath (id: string): string {
+        const published = this._logs.get(id)
+        if (published) {
+            return published
+        }
+
+        if (id === LATEST_BUILD_LOG_ID) {
+            const newest = this._buildLogs()[0]
+            if (!newest) {
+                throw new Error(`No build logs found in ${this._buildLogsDir}`)
+            }
+            return `${this._buildLogsDir}/${newest.name}`
+        }
+
+        // a bare file name from build_logs_list; the name pattern has no
+        // "/", so this can never reach outside the .logs folder
+        if (BUILD_LOG_NAME.test(id) && this._buildLogs().some((log) => log.name === id)) {
+            return `${this._buildLogsDir}/${id}`
+        }
+
+        const known = [...this._logs.keys(), LATEST_BUILD_LOG_ID].join(", ")
+        throw new Error(`Unknown log_id "${id}", available: ${known}, or a file name from build_logs_list`)
+    }
+
+    private _listBuildLogs (input: Record<string, unknown>): string {
+        const logs = this._buildLogs()
+        if (logs.length === 0) {
+            return `No build logs found in ${this._buildLogsDir}.`
+        }
+
+        const limit = this._clampInt(input.limit, 10, 1, MAX_LISTED_BUILD_LOGS)
+        const shown = logs.slice(0, limit)
+        const body = shown.map((log, index) => {
+            const kb = (log.size / 1024).toFixed(1)
+            const tag = index === 0 ? `  (newest, also "${LATEST_BUILD_LOG_ID}")` : ""
+            return `${log.name}  ${log.mtime.toISOString()}  ${kb} KB${tag}`
+        }).join("\n")
+
+        return `${logs.length} build logs in ${this._buildLogsDir}` +
+            (logs.length > shown.length ? `, showing the newest ${shown.length}` : "") +
+            `:\n${body}`
+    }
+
+    private _getLines (id: string): string[] {
+        const path = this._resolvePath(id)
+        const stat = Deno.statSync(path)
+        const mtimeMs = stat.mtime?.getTime() ?? 0
+
+        const cached = this._lines.get(path)
+        if (cached && cached.mtimeMs === mtimeMs && cached.size === stat.size) {
+            return cached.lines
         }
 
         const lines = Deno.readTextFileSync(path)
@@ -120,7 +213,7 @@ export class LogToolbox {
             lines.pop()
         }
 
-        this._lines.set(id, lines)
+        this._lines.set(path, { mtimeMs, size: stat.size, lines })
         return lines
     }
 
