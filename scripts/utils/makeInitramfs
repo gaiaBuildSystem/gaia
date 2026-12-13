@@ -8,16 +8,21 @@ if [ "$EUID" -ne 0 ]; then
     exit
 fi
 
-# create
-find . | cpio -H newc -o >./initramfs.cpio
-gzip -c ./initramfs.cpio >./initramfs.cpio.gz
+set -o pipefail
+
+# create it outside the tree: an archive written in the tree (./initramfs.cpio)
+# is listed by find, so the initramfs would hold a partial copy of itself
+_tmp=$(mktemp -d)
+trap 'rm -rf "$_tmp"' EXIT
+
+# leftovers of the earlier version of this script
+rm -f ./initramfs.cpio ./initramfs.cpio.gz
+
+find . | cpio -H newc -o | gzip -c >"$_tmp/initramfs.cpio.gz"
 
 # copy it to the boot directory
 echo "Copying initramfs to boot directory"
-echo "$(pwd)/initramfs.cpio.gz -> $IMAGE_MNT_BOOT/initramfs.cpio.gz"
+echo "$_tmp/initramfs.cpio.gz -> $IMAGE_MNT_BOOT/initramfs.cpio.gz"
 # before move it copy it to the deploy
-cp ./initramfs.cpio.gz $DEPLOY_PATH/initramfs.cpio.gz
-mv ./initramfs.cpio.gz $IMAGE_MNT_BOOT/initramfs.cpio.gz
-
-# clean up
-rm ./initramfs.cpio
+cp "$_tmp/initramfs.cpio.gz" $DEPLOY_PATH/initramfs.cpio.gz
+mv "$_tmp/initramfs.cpio.gz" $IMAGE_MNT_BOOT/initramfs.cpio.gz
