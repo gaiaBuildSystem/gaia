@@ -4,7 +4,15 @@
     "customizations": {
         "vscode": {
             "settings": {
-                "terminal.integrated.defaultProfile.linux": "bash",
+                "terminal.integrated.profiles.linux": {
+                    "kochlos": {
+                        "path": "/usr/local/bin/kochlos"
+                    },
+                    "bash": {
+                        "path": "/bin/bash"
+                    }
+                },
+                "terminal.integrated.defaultProfile.linux": "kochlos",
                 "python.defaultInterpreterPath": "/opt/venv/bin/python3"
             },
             "extensions": [

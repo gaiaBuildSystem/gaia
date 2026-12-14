@@ -25,4 +25,4 @@ services:
     network_mode: host
     cgroup: host
     image: pergamos/gaia-workspace-dev:latest
-    command: "bash"
+    command: "kochlos"

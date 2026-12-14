@@ -11,11 +11,26 @@ RUN chmod +x /gaia/scripts/utils/deps && \
     cd /gaia/scripts/utils && \
     ./deps
 
+# install kochlos (AI shell harness, drop-in for bash) as the default shell
+# https://github.com/gaiaBuildSystem/kochlos-release
+# releases are tagged by commit hash, use --build-arg KOCHLOS_VERSION=<hash> to pin
+ARG KOCHLOS_VERSION=latest
+RUN ARCH="$(dpkg --print-architecture)" && \
+    if [ "${KOCHLOS_VERSION}" = "latest" ]; then \
+        KOCHLOS_URL="https://github.com/gaiaBuildSystem/kochlos-release/releases/latest/download/kochlos.${ARCH}"; \
+    else \
+        KOCHLOS_URL="https://github.com/gaiaBuildSystem/kochlos-release/releases/download/${KOCHLOS_VERSION}/kochlos.${ARCH}"; \
+    fi && \
+    curl -fsSL -o /usr/local/bin/kochlos "${KOCHLOS_URL}" && \
+    chmod 755 /usr/local/bin/kochlos && \
+    /usr/local/bin/kochlos --version && \
+    echo "/usr/local/bin/kochlos" >> /etc/shells
+
 # workspace will be mounted
 WORKDIR __pwd__
 
 # create the gaia user
-RUN useradd -m -u __uid__ -s /bin/bash gaia && \
+RUN useradd -m -u __uid__ -s /usr/local/bin/kochlos gaia && \
     echo "gaia ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/gaia && \
     chown -R gaia:gaia /root/.deno/ && \
     chmod -R 775 /root && \
