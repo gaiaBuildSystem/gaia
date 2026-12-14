@@ -14,6 +14,9 @@ RUN chmod +x /gaia/scripts/utils/deps && \
 # install kochlos (AI shell harness, drop-in for bash) as the default shell
 # https://github.com/gaiaBuildSystem/kochlos-release
 # releases are tagged by commit hash, use --build-arg KOCHLOS_VERSION=<hash> to pin
+# .devcontainer/mcp.json is installed as the system wide kochlos MCP servers
+# (users can override or disable them with :mcp, it is never written by kochlos)
+# the gaia skill is linked to the mounted workspace, so edits apply without rebuild
 ARG KOCHLOS_VERSION=latest
 RUN ARCH="$(dpkg --print-architecture)" && \
     if [ "${KOCHLOS_VERSION}" = "latest" ]; then \
@@ -24,7 +27,10 @@ RUN ARCH="$(dpkg --print-architecture)" && \
     curl -fsSL -o /usr/local/bin/kochlos "${KOCHLOS_URL}" && \
     chmod 755 /usr/local/bin/kochlos && \
     /usr/local/bin/kochlos --version && \
-    echo "/usr/local/bin/kochlos" >> /etc/shells
+    echo "/usr/local/bin/kochlos" >> /etc/shells && \
+    install -Dm644 /gaia/.devcontainer/mcp.json /usr/share/kochlos/mcp.json && \
+    mkdir -p /usr/share/kochlos/skills && \
+    ln -sfn __pwd__/gaia/.devcontainer/skills/gaia /usr/share/kochlos/skills/gaia
 
 # workspace will be mounted
 WORKDIR __pwd__

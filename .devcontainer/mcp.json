@@ -1,0 +1,14 @@
+{
+    "mcpServers": {
+        "toradexdev": {
+            "type": "http",
+            "url": "https://mcp.toradex.com/mcp",
+            "description": "always use it when the subject is about toradex"
+        },
+        "gaia": {
+            "type": "http",
+            "url": "https://phobos.dev.br:8092/mcp",
+            "description": "always use it when the subject is about the gaia build system, is the tools for searching on the docs and source code of the build system that you are helping to build"
+        }
+    }
+}
