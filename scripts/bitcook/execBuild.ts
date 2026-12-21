@@ -10,6 +10,7 @@ export function ExecBuild (recipes: Recipe[]): void {
     const ARCH = process.env.ARCH as string
     const FARCH = ARCH.replace("/", "-")
     const DISTRO_NAME = process.env.DISTRO_NAME as string
+    const DISTRO_DEBIAN = process.env.DISTRO_DEBIAN as string
 
     const buildRecipeScripts = (recipe: Recipe): void => {
         process.env.META = JSON.stringify(recipe)
@@ -26,7 +27,7 @@ export function ExecBuild (recipes: Recipe[]): void {
                 }
 
                 for (const buildRecipe of recipe.buildRecipes) {
-                    const HOST_CONTAINER_NAME = `${recipe.name}-${DISTRO_NAME}-${FARCH}-host`
+                    const HOST_CONTAINER_NAME = `${recipe.name}-${DISTRO_NAME}-${DISTRO_DEBIAN}-${FARCH}-host`
 
                     // here we need to believe that the container is already created
                     // by the parse step

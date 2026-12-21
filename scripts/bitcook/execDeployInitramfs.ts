@@ -9,6 +9,7 @@ export function ExecDeployIniramfs (recipes: Recipe[]): void {
     const ARCH = process.env.ARCH as string
     const FARCH = ARCH.replace("/", "-")
     const DISTRO_NAME = process.env.DISTRO_NAME as string
+    const DISTRO_DEBIAN = process.env.DISTRO_DEBIAN as string
 
     execSync(
         `mkdir -p ${process.env.INITRAMFS_PATH}`,
@@ -47,7 +48,7 @@ export function ExecDeployIniramfs (recipes: Recipe[]): void {
                 }
 
                 for (const iniramfsRecipe of recipe.initramfsRecipes) {
-                    const HOST_CONTAINER_NAME = `${recipe.name}-${DISTRO_NAME}-${FARCH}-host`
+                    const HOST_CONTAINER_NAME = `${recipe.name}-${DISTRO_NAME}-${DISTRO_DEBIAN}-${FARCH}-host`
 
                     // here we need to believe that the container is already created
                     // by the parse step

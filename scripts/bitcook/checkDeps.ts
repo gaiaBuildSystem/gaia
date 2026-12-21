@@ -24,6 +24,7 @@ export function CheckDependencies (recipes: Recipe[]): void {
     const ARCH = process.env.ARCH as string
     const FARCH = ARCH.replace("/", "-")
     const DISTRO_NAME = process.env.DISTRO_NAME as string
+    const DISTRO_DEBIAN = process.env.DISTRO_DEBIAN as string
     const INSTALL_HOST_DEPS = process.env.INSTALL_HOST_DEPS as string
     const MACHINE = process.env.MACHINE as string
     const IMAGE_MNT_BOOT = `${BUILD_PATH}/tmp/${MACHINE}/mnt/boot`
@@ -37,24 +38,36 @@ export function CheckDependencies (recipes: Recipe[]): void {
     for (const recipe of recipes) {
         if (!canExecRecipe(recipe.name)) continue
 
-        const HOST_CONTAINER_NAME = `${recipe.name}-${DISTRO_NAME}-${FARCH}-host`
+        const HOST_CONTAINER_NAME = `${recipe.name}-${DISTRO_NAME}-${DISTRO_DEBIAN}-${FARCH}-host`
 
         if (recipe.hostAsContainer === true) {
             logger.info(`Checking container for ${recipe.name} ...`)
 
-            // check if the container exists or create it
+            // check if the container exists and was created from the image
+            // the recipe resolves to now, otherwise (re)create it
+            const _hostContainerImage = `${recipe.containerImage.image}:${recipe.containerImage.tag}`
             let _hostContainerExists = false
             try {
-                execSync(
+                const _labelImage = execSync(
                     `sudo -k ` +
-                    `podman inspect ${HOST_CONTAINER_NAME}`,
+                    `podman inspect ${HOST_CONTAINER_NAME} ` +
+                    `--format '{{ index .Config.Labels "gaia.host.image" }}'`,
                     {
                         shell: "/bin/bash",
-                        stdio: "inherit",
+                        stdio: ["inherit", "pipe", "ignore"],
                         encoding: "utf-8"
                     }
-                )
-                _hostContainerExists = true
+                ).trim()
+
+                if (_labelImage === _hostContainerImage) {
+                    _hostContainerExists = true
+                } else {
+                    logger.warn(
+                        `Container ${HOST_CONTAINER_NAME} was created from ` +
+                        `[${_labelImage || "unknown"}] but recipe needs ` +
+                        `[${_hostContainerImage}], recreating it ...`
+                    )
+                }
             } catch (_error) {
                 _hostContainerExists = false
             }
@@ -93,10 +106,11 @@ export function CheckDependencies (recipes: Recipe[]): void {
                 execSync(
                     `sudo -k ` +
                     `podman run -d --name ${HOST_CONTAINER_NAME} --replace --platform ${ARCH} --net=host ` +
+                    `--label gaia.host.image=${_hostContainerImage} ` +
                     `-v ${BUILD_PATH}:${BUILD_PATH} ` +
                     `${_pathsBinding}` +
                     `${_extraConfig} ` +
-                    `${recipe.containerImage.image}:${recipe.containerImage.tag} ` +
+                    `${_hostContainerImage} ` +
                     `/bin/bash -c "` +
                     `tail -f /dev/null` +
                     `"`,
